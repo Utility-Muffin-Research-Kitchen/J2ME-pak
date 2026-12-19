@@ -28,49 +28,99 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$REPO_ROOT/build}"
-PACKAGE="$BUILD_DIR/package/J2ME.pak"
+SMOKE_PLATFORM="${SMOKE_PLATFORM:-mlp1}"
+case "$SMOKE_PLATFORM" in
+  mlp1)
+    PACKAGE="${PACKAGE:-$BUILD_DIR/package/J2ME.pak}"
+    LOCK="${CORE_LOCK:-$REPO_ROOT/core/core.lock.json}"
+    RUNTIME_LOCK="${RUNTIME_LOCK:-$REPO_ROOT/runtime/runtime.lock.json}"
+    CONTAINER_PAK="/media/sdcard1/Apps/mlp1/J2ME.pak"
+    ;;
+  mlp1-xylem|rgdsplus-xylem)
+    PACKAGE="${PACKAGE:-$BUILD_DIR/$SMOKE_PLATFORM/package/J2ME.pak}"
+    LOCK="${CORE_LOCK:-$REPO_ROOT/core/core.xylem.lock.json}"
+    RUNTIME_LOCK="${RUNTIME_LOCK:-$REPO_ROOT/runtime/runtime.xylem.lock.json}"
+    CONTAINER_PAK="/mnt/sdcard/Apps/$SMOKE_PLATFORM/J2ME.pak"
+    ;;
+  *)
+    echo "smoke-core: unsupported SMOKE_PLATFORM: $SMOKE_PLATFORM" >&2
+    exit 1
+    ;;
+esac
 SRC_DIR="$BUILD_DIR/freej2me-src"
-LOCK="$REPO_ROOT/core/core.lock.json"
-RUNTIME_LOCK="$REPO_ROOT/runtime/runtime.lock.json"
 
 die() { echo "smoke-core: $*" >&2; exit 1; }
 
-[ -f "$PACKAGE/cores/freej2me_plus_libretro.so" ] || die "no package; run make package-mlp1 first"
+[ -f "$PACKAGE/cores/freej2me_plus_libretro.so" ] || die "no package at $PACKAGE; run make package-platform PLATFORM=$SMOKE_PLATFORM first"
 [ -f "$SRC_DIR/src/libretro/libretro.h" ] || die "no source checkout; run make core first"
 
-# The arm64 container is the runtime lock's: the linux/arm64 manifest of the
-# toolchain index, pinned directly so it never collides with the amd64 variant
-# the core build pulled (see the note in runtime.lock.json).
-read -r IMAGE DIGEST PLATFORM CROSS JDK8 JDK8_ROOT < <(python3 -c '
-import json, sys
-r = json.load(open(sys.argv[1]))
-c = r["container"]
-t = json.load(open(sys.argv[2]))["toolchain"]
-print(c["image"], c["digest"], c["platform"], t["cross_prefix"], r["inputs"][0]["file"], r["inputs"][0]["root"])
-' "$RUNTIME_LOCK" "$LOCK")
-IMAGE_REF="${IMAGE%%:*}@${DIGEST}"
+lock_get() {
+  python3 -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+for key in sys.argv[2].split("."):
+    if isinstance(d, list):
+        d = d[int(key)]
+    elif isinstance(d, dict) and key in d:
+        d = d[key]
+    else:
+        sys.exit(0)
+if d is not None:
+    print(d)' "$1" "$2"
+}
+
+IMAGE="$(lock_get "$RUNTIME_LOCK" container.image)"
+DIGEST="$(lock_get "$RUNTIME_LOCK" container.digest)"
+PLATFORM="$(lock_get "$RUNTIME_LOCK" container.platform)"
+CROSS="$(lock_get "$LOCK" toolchain.cross_prefix)"
+SYSROOT_LOCK="$(lock_get "$RUNTIME_LOCK" locale.sysroot)"
+GLIBC_LABEL="$(lock_get "$RUNTIME_LOCK" locale.glibc)"
+JDK8="$(lock_get "$RUNTIME_LOCK" inputs.0.file)"
+JDK8_ROOT="$(lock_get "$RUNTIME_LOCK" inputs.0.root)"
+IMAGE_REF="${IMAGE_REF:-${IMAGE%%:*}@${DIGEST}}"
 # The build's own JDK 8 compiles the test MIDlet for check 8.
 [ -f "$BUILD_DIR/downloads/$JDK8" ] || die "no $JDK8 in $BUILD_DIR/downloads; run make runtime first"
 
 docker run --rm --init --platform "$PLATFORM" \
-  -v "$PACKAGE":/media/sdcard1/Apps/mlp1/J2ME.pak:ro \
+  -e "SMOKE_PLATFORM=$SMOKE_PLATFORM" \
+  -e "CONTAINER_PAK=$CONTAINER_PAK" \
+  -e "CROSS=$CROSS" \
+  -e "SYSROOT_LOCK=$SYSROOT_LOCK" \
+  -e "GLIBC_LABEL=$GLIBC_LABEL" \
+  -e "JDK8_ROOT=$JDK8_ROOT" \
+  -v "$PACKAGE":"$CONTAINER_PAK":ro \
   -v "$REPO_ROOT/tests":/tests:ro \
   -v "$SRC_DIR/src/libretro":/harness-include:ro \
   -v "$BUILD_DIR/downloads/$JDK8":/jdk8.tar.gz:ro \
   "$IMAGE_REF" \
   /bin/bash -euo pipefail -c '
-    PAK=/media/sdcard1/Apps/mlp1/J2ME.pak
-    CORES=$PAK/cores
+    PAK="$CONTAINER_PAK"
+    CORES="$PAK/cores"
     fail() { echo "FAIL $*"; exit 1; }
     ok() { echo "ok   $*"; }
     expect() { grep -qxF -- "$2" "$1" || { cat "$1"; fail "$3: missing line: $2"; }; }
 
-    apt-get update -qq >/dev/null
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-      fontconfig fonts-dejavu-core >/dev/null
+    if ! command -v fc-list >/dev/null 2>&1 || [ -z "$(fc-list 2>/dev/null)" ]; then
+      apt-get update -qq >/dev/null
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        fontconfig fonts-dejavu-core >/dev/null
+    fi
 
-    /opt/mlp1-toolchain/bin/'"$CROSS"'-gcc -O1 -Wall -Werror -I/harness-include \
+    if [ -n "$CROSS" ]; then
+      CC_BIN="${TOOLCHAIN_DIR:-/opt/mlp1-toolchain}/bin/${CROSS}-gcc"
+    else
+      CC_BIN="${CC:?CC is not set in toolchain image}"
+    fi
+    "$CC_BIN" -O1 -Wall -Werror -I/harness-include \
       -o /tmp/harness /tests/core-harness.c -ldl
+    if [ "$SMOKE_PLATFORM" != mlp1 ]; then
+      # Xylem has a newer glibc than the image around its toolchain, so the
+      # harness and the core run on the sysroot copy, as they do on the device.
+      # exec keeps it one process, which the SIGKILL check needs.
+      mv /tmp/harness /tmp/harness.bin
+      printf "#!/bin/sh\nexec %s/lib/ld-linux-aarch64.so.1 --library-path %s/lib:%s/usr/lib /tmp/harness.bin \"\$@\"\n" \
+        "$SYSROOT" "$SYSROOT" "$SYSROOT" >/tmp/harness
+      chmod +x /tmp/harness
+    fi
 
     mkdir -p /tmp/bios /opt/frontend-libs
     LD_LIBRARY_PATH=/opt/frontend-libs LC_ALL=POSIX LOCPATH=/nonexistent \
@@ -145,26 +195,36 @@ docker run --rm --init --platform "$PLATFORM" \
     grep -q "does not exist in the system dir" /tmp/4.err || fail "missing jar not reported"
     ok "no jar anywhere: reported, nothing started"
 
-    # This image has a C.UTF-8 of its own in /usr/lib/locale, where glibc
+    # This image may have a C.UTF-8 of its own in /usr/lib/locale, where glibc
     # falls back to when LOCPATH lacks a locale, so the JVM here would find
-    # one even without the pak. The MLP1 firmware has nothing there. Load
-    # the shipped files with the glibc in the sysroot, the firmware version,
-    # with that directory out of the way; the empty LOCPATH shows it is.
-    SYSROOT=/opt/mlp1-toolchain/'"$CROSS"'/sysroot
+    # one even without the pak. Load the shipped files with the glibc in the
+    # sysroot, the target version, with that directory out of the way; the
+    # empty LOCPATH shows it is.
+    if [ -n "$SYSROOT_LOCK" ]; then
+      SYSROOT_DIR="${SYSROOT_LOCK/#\/opt\/mlp1-toolchain/${TOOLCHAIN_DIR:-/opt/mlp1-toolchain}}"
+    else
+      SYSROOT_DIR="${SYSROOT:-$("$CC_BIN" -print-sysroot)}"
+    fi
     printf "%s\n" "#include <langinfo.h>" "#include <locale.h>" "#include <stdio.h>" \
       "int main(void) { if (!setlocale(LC_ALL, \"\")) { puts(\"setlocale failed\"); return 1; }" \
       "  puts(nl_langinfo(CODESET)); return 0; }" >/tmp/codeset.c
-    /opt/mlp1-toolchain/bin/'"$CROSS"'-gcc -O1 -Wall -Werror -o /tmp/codeset /tmp/codeset.c
+    "$CC_BIN" -O1 -Wall -Werror -o /tmp/codeset /tmp/codeset.c
     mkdir -p /tmp/no-locales
-    mv /usr/lib/locale /usr/lib/locale.image
-    codeset() { env -i LOCPATH="$1" LC_ALL=C.UTF-8 "$SYSROOT/lib/ld-linux-aarch64.so.1" \
-      --library-path "$SYSROOT/lib" /tmp/codeset || true; }
+    moved_locale=0
+    if [ -d /usr/lib/locale ]; then
+      mv /usr/lib/locale /usr/lib/locale.image
+      moved_locale=1
+    fi
+    codeset() { env -i LOCPATH="$1" LC_ALL=C.UTF-8 "$SYSROOT_DIR/lib/ld-linux-aarch64.so.1" \
+      --library-path "$SYSROOT_DIR/lib" /tmp/codeset || true; }
     [ "$(codeset "$CORES/jre/lib/locale")" = UTF-8 ] \
       || fail "the shipped locale does not load: $(codeset "$CORES/jre/lib/locale")"
     [ "$(codeset /tmp/no-locales)" = "setlocale failed" ] \
       || fail "the sysroot glibc found a C.UTF-8 without the pak: $(codeset /tmp/no-locales)"
-    mv /usr/lib/locale.image /usr/lib/locale
-    ok "runtime C.UTF-8 locale: selected for the JVM, loads with glibc 2.38"
+    if [ "$moved_locale" = 1 ]; then
+      mv /usr/lib/locale.image /usr/lib/locale
+    fi
+    ok "runtime C.UTF-8 locale: selected for the JVM, loads with glibc $GLIBC_LABEL"
 
     # Each game is a MIDlet suite whose manifest is all FreeJ2ME reads before
     # naming the suite in its log. That line means the JVM found and opened
@@ -218,7 +278,7 @@ with zipfile.ZipFile(sys.argv[1], \"w\") as z:
     # bytes. On an MLP1 the 0.1.0 jar garbled 1487 of 1800 such frames.
     mkdir -p /tmp/noisy/classes /tmp/bios-noisy
     tar -xzf /jdk8.tar.gz -C /tmp/noisy
-    JDK8_BIN=/tmp/noisy/'"$JDK8_ROOT"'/bin
+    JDK8_BIN="/tmp/noisy/$JDK8_ROOT/bin"
     "$JDK8_BIN/javac" -nowarn -source 1.4 -target 1.4 -cp "$CORES/freej2me_plus-lr.jar" \
       -d /tmp/noisy/classes /tests/midlets/NoisyProbe.java 2>/dev/null \
       || fail "the test MIDlet does not compile"

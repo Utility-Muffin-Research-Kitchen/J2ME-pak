@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "note": "Everything needed to reproduce the shipped Xylem core binary (shared by mlp1-xylem and rgdsplus-xylem). Nothing here points at a checkout outside this repository: a fresh clone plus Docker is the whole toolchain. `make core-xylem` refuses to package an artifact whose sha256 does not match once recorded.",
+  "source": {
+    "url": "https://github.com/TASEmulators/freej2me-plus.git",
+    "commit": "baca76a4dda6f30abac67fb4a3db009eed05f91c",
+    "license": "GPL-3.0-or-later",
+    "license_path_in_source": "LICENSE",
+    "note": "One commit feeds both shipped FreeJ2ME-Plus binaries: this libretro core and the jar in runtime/runtime.xylem.lock.json. The pipe protocol between them is unversioned, so they are never built from different revisions."
+  },
+  "core": {
+    "id": "freej2me_plus",
+    "source_dir": "src/libretro"
+  },
+  "patch": {
+    "file": "core/leaf.patch",
+    "sha256": "dec74f5d9867f230385085477a1e3882382ac8d411a27aa52ac1c8a66b419c40",
+    "note": "Same hash-pinned Leaf patch as core/core.lock.json."
+  },
+  "toolchain": {
+    "image": "ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:latest",
+    "note": "Public image, pullable anonymously. Runs as linux/arm64 so it shares the same platform manifest as runtime/runtime.xylem.lock.json without colliding on Docker's classic image store. Inside the container CC, CXX, STRIP and TOOLCHAIN_DIR come from the image environment.",
+    "digest": "sha256:060271ce8aa5d90043ed1b753da5c76e459d2fbd28628a4bfa96e0ae7eff40e7",
+    "platform": "linux/arm64",
+    "target": "aarch64, GCC 15.2, glibc 2.42 (Leaf 1.0 on Xylem: MLP1 and RG DS Plus)"
+  },
+  "artifact": {
+    "file_name": "freej2me_plus_libretro.so",
+    "info_file_name": "freej2me_plus_libretro.info",
+    "sha256": "b7d8a40c7c8af07df8e4639ee920c1c9b230cd6a9fb6657840c0d071e1925b00",
+    "info_sha256": "fd197809f83466bf649b7ad0016e9ebf6bce87c83297f244ff205463f936b680",
+    "size_bytes": 325152,
+    "note": "Two clean builds in the pinned xylem-toolchain image gave this hash on 2026-12-19."
+  }
+}

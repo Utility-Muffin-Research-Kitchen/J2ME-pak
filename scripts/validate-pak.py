@@ -112,6 +112,11 @@ def main() -> int:
              "actually be present; the source tree legitimately lacks the core "
              "until `make core` has run",
     )
+    parser.add_argument(
+        "--platform",
+        choices=("mlp1", "mlp1-xylem", "rgdsplus-xylem"),
+        help="if set, assert pak.json declares this exact platform and gating",
+    )
     args = parser.parse_args()
 
     content_model, scrape_model, minischema, schema, scrape_schema, art_model, art_schema = load_contract(
@@ -123,6 +128,18 @@ def main() -> int:
     if not manifest_path.is_file():
         raise SystemExit(f"no pak.json in {pak_dir}")
     manifest = json.loads(manifest_path.read_text())
+
+    if args.platform is not None:
+        if manifest.get("platform") != args.platform:
+            print(f"FAIL platform: expected {args.platform!r}, got {manifest.get('platform')!r}")
+            return 1
+        if args.platform.endswith("-xylem") and "min_leaf_version" in manifest:
+            print("FAIL min_leaf_version: Xylem pak.json should not set min_leaf_version")
+            return 1
+        if args.platform == "mlp1" and not manifest.get("min_leaf_version"):
+            print("FAIL min_leaf_version: mlp1 pak.json must set min_leaf_version")
+            return 1
+        print(f"ok   platform: {args.platform}")
 
     ok, err = minischema.is_valid(manifest, schema)
     if not ok:
