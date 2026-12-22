@@ -150,28 +150,34 @@ why.
 
 ## Requirements
 
-- An MLP1 on Leaf 0.13.0 or later.
-- The stock firmware's fonts. Java draws game text with fontconfig and the Noto
-  fonts that ship with the MLP1 firmware; the pak doesn't bundle a font.
+- A Miniloong Pocket 1 on Leaf 0.13.0 or later (`mlp1`), or a Miniloong Pocket
+  1 (`mlp1-xylem`) or RG DS Plus (`rgdsplus-xylem`) on Leaf 1.0 for Xylem.
+- System fontconfig and fonts. Java draws game text through fontconfig and the
+  system fonts; the pak doesn't bundle a font. Xylem has one font, with Latin,
+  Greek and Cyrillic letters, so a game that draws Chinese, Japanese or Korean
+  text with the phone's own font shows empty boxes there. Games that bring
+  their own lettering are fine, and so is stock firmware.
 
 ## Reproducing the build
 
-Every input is pinned. `core/core.lock.json` names the FreeJ2ME-Plus commit,
-the patch and the toolchain image digest. `runtime/runtime.lock.json` names the
-JDK 8 and Ant that compile the jar and the Temurin 17 JDK the runtime is linked
-from, each by sha256. Both builds refuse to package an artifact whose hash
-doesn't match its lock.
+Every input is pinned. `core/core.lock.json` and `runtime/runtime.lock.json`
+pin the stock `mlp1` build; `core/core.xylem.lock.json` and
+`runtime/runtime.xylem.lock.json` pin the shared Xylem build used for both
+`mlp1-xylem` and `rgdsplus-xylem` (you can override the Xylem container with
+`XYLEM_IMAGE`). Both builds refuse to package an artifact whose hash doesn't
+match its lock once recorded.
 
 | Target | What it does |
 | --- | --- |
-| `make core` | the patched libretro core, in the pinned toolchain image |
-| `make runtime` | the jar and the trimmed runtime, in the same image as `linux/arm64` |
+| `make core` / `make core-xylem` | build the patched libretro core for `mlp1` or Xylem |
+| `make runtime` / `make runtime-xylem` | build the jar and trimmed runtime for `mlp1` or Xylem |
+| `make package-platform PLATFORM=...` | stage `mlp1`, `mlp1-xylem`, or `rgdsplus-xylem` |
 | `make package-mlp1` | assemble `build/package/J2ME.pak` |
-| `make dist-pakrat` | zip it to `build/dist/J2ME.mlp1.pak.zip` and print its sha256 |
+| `make dist-pakrat` | zip all three platforms (`build/dist/` and `dist/`) and print SHA-256 sums |
 | `make dist-source` | GPL corresponding source for the core, the jar and the runtime |
 | `make validate` | check `pak/pak.json` against the public content-pak contract |
-| `make smoke` | load the packaged core in an arm64 container and check what the patch promises |
-| `make check` | validate, package, validate the package strictly, smoke |
+| `make smoke` / `make smoke-xylem` | load the packaged `mlp1` or Xylem core in an arm64 container |
+| `make check` | validate, package all three platforms, validate strictly, and run both smoke tests |
 
 The runtime build runs `linux/arm64` containers because the shipped JDK is
 aarch64 and building its class-data archive runs it. On an Apple Silicon Mac

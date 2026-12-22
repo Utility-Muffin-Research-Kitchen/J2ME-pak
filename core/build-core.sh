@@ -10,9 +10,9 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOCK="$REPO_ROOT/core/core.lock.json"
+LOCK="${CORE_LOCK:-$REPO_ROOT/core/core.lock.json}"
 BUILD_DIR="${BUILD_DIR:-$REPO_ROOT/build}"
-OUT_DIR="$BUILD_DIR/core"
+OUT_DIR="${OUT_DIR:-$BUILD_DIR/core}"
 
 die() { echo "build-core: $*" >&2; exit 1; }
 
@@ -31,11 +31,23 @@ sha256() {
   python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"
 }
 
+lock_get_optional() {
+  python3 -c 'import json,sys
+d = json.load(open(sys.argv[1]))
+for key in sys.argv[2].split("."):
+    if not isinstance(d, dict) or key not in d:
+        sys.exit(0)
+    d = d[key]
+if d is not None:
+    print(d)' "$LOCK" "$1"
+}
+
 SOURCE_COMMIT="$(lock_get source.commit)"
 CORE_DIR_REL="$(lock_get core.source_dir)"
 IMAGE="$(lock_get toolchain.image)"
 DIGEST="$(lock_get toolchain.digest)"
-CROSS="$(lock_get toolchain.cross_prefix)"
+CROSS="$(lock_get_optional toolchain.cross_prefix)"
+DOCKER_PLATFORM="$(lock_get_optional toolchain.platform)"
 ARTIFACT="$(lock_get artifact.file_name)"
 INFO_ARTIFACT="$(lock_get artifact.info_file_name)"
 EXPECTED_SHA="$(lock_get artifact.sha256)"
@@ -44,17 +56,17 @@ PATCH_FILE="$REPO_ROOT/$(lock_get patch.file)"
 EXPECTED_PATCH_SHA="$(lock_get patch.sha256)"
 
 # A tag can move; a digest cannot.
-IMAGE_REF="${IMAGE%%:*}@${DIGEST}"
+IMAGE_REF="${IMAGE_REF:-${IMAGE%%:*}@${DIGEST}}"
 
 [ "$(sha256 "$PATCH_FILE")" = "$EXPECTED_PATCH_SHA" ] \
   || die "patch sha256 mismatch: $(sha256 "$PATCH_FILE")"
 
 mkdir -p "$OUT_DIR"
 
-# What the cached core was built from. A changed patch or commit is a rebuild,
-# not a reuse.
+# What the cached core was built from. A changed patch, commit, or image is a
+# rebuild, not a reuse.
 STAMP="$OUT_DIR/.built-from"
-WANT_STAMP="$SOURCE_COMMIT $EXPECTED_PATCH_SHA"
+WANT_STAMP="$SOURCE_COMMIT $EXPECTED_PATCH_SHA $IMAGE_REF"
 
 if [ -f "$OUT_DIR/$ARTIFACT" ] && [ -f "$OUT_DIR/$INFO_ARTIFACT" ] && \
    [ "$(cat "$STAMP" 2>/dev/null || true)" = "$WANT_STAMP" ] && [ "${FORCE:-0}" != "1" ]; then
@@ -73,27 +85,39 @@ else
     git -C "$SRC_DIR" apply "$PATCH_FILE"
   fi
 
-  if [ "${FORCE:-0}" = "1" ]; then
-    # Stale objects compiled with another command line would make a rebuild
-    # verify something it did not build.
-    echo "build-core: removing cached build products for a clean rebuild"
-    git -C "$SRC_DIR" clean -qfdx
-  fi
+  # Remove cached objects from any previous toolchain (e.g. mlp1 vs xylem) so
+  # this build compiles cleanly from scratch.
+  git -C "$SRC_DIR" clean -qfdx
 
   rm -f "$OUT_DIR/$ARTIFACT" "$OUT_DIR/$INFO_ARTIFACT" "$STAMP"
 
+  DOCKER_ARGS=(--rm)
+  if [ -n "$DOCKER_PLATFORM" ]; then
+    DOCKER_ARGS+=(--platform "$DOCKER_PLATFORM")
+  fi
+
   echo "build-core: building in $IMAGE_REF"
-  docker run --rm \
+  docker run "${DOCKER_ARGS[@]}" \
     -v "$SRC_DIR":/src \
     -v "$OUT_DIR":/out \
     -w "/src/$CORE_DIR_REL" \
     "$IMAGE_REF" \
-    /bin/sh -euc '
-      TC=/opt/mlp1-toolchain/bin/'"$CROSS"'
-      make platform=unix CC="${TC}-gcc" CXX="${TC}-g++" -j"$(nproc)"
+    bash -euc '
+      CROSS_PREFIX='"$CROSS"'
+      if [ -n "$CROSS_PREFIX" ]; then
+        TC="${TOOLCHAIN_DIR:-/opt/mlp1-toolchain}/bin/${CROSS_PREFIX}"
+        CC_BIN="${TC}-gcc"
+        CXX_BIN="${TC}-g++"
+        STRIP_BIN="${TC}-strip"
+      else
+        CC_BIN="${CC:?CC is not set in toolchain image}"
+        CXX_BIN="${CXX:-${CC_BIN%gcc}g++}"
+        STRIP_BIN="${STRIP:-${CC_BIN%gcc}strip}"
+      fi
+      make platform=unix CC="$CC_BIN" CXX="$CXX_BIN" -j"$(nproc)"
       cp '"$ARTIFACT"' /out/'"$ARTIFACT"'
       cp freej2me_plus_libretro.info /out/'"$INFO_ARTIFACT"'
-      "${TC}-strip" --strip-unneeded /out/'"$ARTIFACT"'
+      "$STRIP_BIN" --strip-unneeded /out/'"$ARTIFACT"'
     '
   echo "$WANT_STAMP" > "$STAMP"
 fi
@@ -117,9 +141,9 @@ echo "build-core: info sha256     $ACTUAL_INFO_SHA"
 
 if [ "$EXPECTED_SHA" = "PENDING-FIRST-VERIFIED-BUILD" ]; then
   echo
-  echo "build-core: core.lock.json has no recorded hash yet."
+  echo "build-core: $LOCK has no recorded hash yet."
   echo "            Reproduce this build, confirm you get the same hashes, then put"
-  echo "            them in core/core.lock.json under artifact.sha256 and info_sha256."
+  echo "            them in $LOCK under artifact.sha256 and info_sha256."
   exit 0
 fi
 

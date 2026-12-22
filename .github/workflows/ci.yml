@@ -33,6 +33,39 @@ jobs:
       - name: Validate pak.json against CONTENT-1
         run: make validate CONTRACT_DIR="$PWD/.contract"
 
+      - name: Check pakrat.json and Xylem locks
+        run: |
+          python3 - <<'PY'
+          import json
+
+          pak = json.load(open("pak/pak.json", encoding="utf-8"))
+          catalog = json.load(open("pakrat.json", encoding="utf-8"))
+          packages = catalog["leaf"]["packages"]
+          expected = [
+              ("mlp1", "J2ME.mlp1.pak.zip", "build/package/J2ME.pak", ["make", "package-mlp1"], pak["min_leaf_version"]),
+              ("mlp1-xylem", "J2ME.mlp1-xylem.pak.zip", "build/mlp1-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=mlp1-xylem"], "1.0.0"),
+              ("rgdsplus-xylem", "J2ME.rgdsplus-xylem.pak.zip", "build/rgdsplus-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=rgdsplus-xylem"], "1.0.0"),
+          ]
+          assert len(packages) == len(expected), f"expected {len(expected)} packages, got {len(packages)}"
+          for pkg, (plat, artifact, pkg_dir, cmd, min_leaf) in zip(packages, expected):
+              assert pkg["platform"] == plat, pkg
+              assert pkg["version"] == pak["pak_version"], pkg
+              assert pkg["artifact_name"] == artifact, pkg
+              assert pkg["install_name"] == "J2ME.pak", pkg
+              assert pkg["runtime_manifest_path"] == "pak.json", pkg
+              assert pkg["package_dir"] == pkg_dir, pkg
+              assert pkg["build_command"] == cmd, pkg
+              assert pkg.get("min_leaf_version") == min_leaf, pkg
+
+          core = json.load(open("core/core.lock.json", encoding="utf-8"))
+          xylem_core = json.load(open("core/core.xylem.lock.json", encoding="utf-8"))
+          xylem_rt = json.load(open("runtime/runtime.xylem.lock.json", encoding="utf-8"))
+          assert xylem_core["source"]["commit"] == core["source"]["commit"]
+          assert xylem_core["patch"]["sha256"] == core["patch"]["sha256"]
+          assert xylem_rt["source_commit"] == core["source"]["commit"]
+          print("ok   pakrat.json and Xylem locks match")
+          PY
+
       - name: Refuse a launch.sh
         run: |
           # A pure content pak. A launch.sh would quietly turn it into a
@@ -73,6 +106,12 @@ jobs:
       - name: Build the pinned jar and runtime
         run: make runtime
 
+      - name: Build the pinned Xylem core
+        run: make core-xylem
+
+      - name: Build the pinned Xylem jar and runtime
+        run: make runtime-xylem
+
       - name: Package and hash
         run: make dist-pakrat
 
@@ -86,21 +125,33 @@ jobs:
           ref: ${{ env.CONTRACT_REF }}
           path: .contract
 
-      - name: Validate the PACKAGED pak strictly
+      - name: Validate the PACKAGED paks strictly
         run: |
           python3 scripts/validate-pak.py \
             --contract "$PWD/.contract" \
-            --pak build/package/J2ME.pak --packaged
+            --pak build/package/J2ME.pak --packaged --platform mlp1
+          python3 scripts/validate-pak.py \
+            --contract "$PWD/.contract" \
+            --pak build/mlp1-xylem/package/J2ME.pak --packaged --platform mlp1-xylem
+          python3 scripts/validate-pak.py \
+            --contract "$PWD/.contract" \
+            --pak build/rgdsplus-xylem/package/J2ME.pak --packaged --platform rgdsplus-xylem
 
-      - name: Run the packaged core off-device
-        run: make smoke
+      - name: Run the packaged cores off-device
+        run: |
+          make smoke
+          make smoke-xylem
 
       - uses: actions/upload-artifact@v4
         with:
           name: J2ME-pak
           path: |
             build/dist/J2ME.mlp1.pak.zip
+            dist/J2ME.mlp1-xylem.pak.zip
+            dist/J2ME.rgdsplus-xylem.pak.zip
             build/dist/freej2me-plus-corresponding-source.tar.gz
             build/dist/OpenJDK17U-jdk-sources_*.tar.gz
             build/dist/core.lock.json
             build/dist/runtime.lock.json
+            build/dist/core.xylem.lock.json
+            build/dist/runtime.xylem.lock.json

@@ -12,12 +12,12 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOCK="$REPO_ROOT/runtime/runtime.lock.json"
-CORE_LOCK="$REPO_ROOT/core/core.lock.json"
+LOCK="${RUNTIME_LOCK:-$REPO_ROOT/runtime/runtime.lock.json}"
+CORE_LOCK="${CORE_LOCK:-$REPO_ROOT/core/core.lock.json}"
 BUILD_DIR="${BUILD_DIR:-$REPO_ROOT/build}"
 DOWNLOADS="$BUILD_DIR/downloads"
-WORK="$BUILD_DIR/runtime-work"
-OUT_DIR="$BUILD_DIR/runtime"
+WORK="${WORK_DIR:-$BUILD_DIR/runtime-work}"
+OUT_DIR="${OUT_DIR:-$BUILD_DIR/runtime}"
 
 die() { echo "build-runtime: $*" >&2; exit 1; }
 
@@ -51,7 +51,7 @@ PATCH_SHA="$(lock_get patch.sha256 "$CORE_LOCK")"
   || die "patch sha256 mismatch: $(sha256 "$PATCH_FILE")"
 
 IMAGE="$(lock_get container.image)"
-IMAGE_REF="${IMAGE%%:*}@$(lock_get container.digest)"
+IMAGE_REF="${IMAGE_REF:-${IMAGE%%:*}@$(lock_get container.digest)}"
 PLATFORM="$(lock_get container.platform)"
 JAR="$(lock_get jar.file_name)"
 ANT_TARGET="$(lock_get jar.ant_target)"
@@ -93,10 +93,10 @@ Delete the file and retry if the download was interrupted; otherwise the
 upstream archive changed and the lock must not be updated blindly."
 }
 
-# What the cached jar and runtime were built from. A changed patch or commit
-# is a rebuild, not a reuse.
+# What the cached jar and runtime were built from. A changed patch, commit, or
+# image is a rebuild, not a reuse.
 STAMP="$OUT_DIR/.built-from"
-WANT_STAMP="$SOURCE_COMMIT $PATCH_SHA"
+WANT_STAMP="$SOURCE_COMMIT $PATCH_SHA $IMAGE_REF"
 
 if [ -f "$OUT_DIR/$JAR" ] && [ -x "$OUT_DIR/$JRE/bin/java" ] && \
    [ "$(cat "$STAMP" 2>/dev/null || true)" = "$WANT_STAMP" ] && [ "${FORCE:-0}" != "1" ]; then
@@ -121,7 +121,7 @@ else
     -v "$PATCH_FILE":/leaf.patch:ro \
     -v "$WORK":/work \
     "$IMAGE_REF" \
-    /bin/sh -euc '
+    bash -euc '
       # Inside the container /work/src is in no repository, so git apply
       # patches the files as they are.
       cd /work/src
@@ -159,11 +159,18 @@ else
       test -f /work/out/jre-linked/'"$CDS_FILE"'
 
       # A C.UTF-8 locale for the JVM, which the core selects with LOCPATH
-      # and LC_ALL. The MLP1 firmware has no compiled locales, and without
+      # and LC_ALL. The target firmware may lack compiled locales, and without
       # one Java turns every non-ASCII character of a file name into "?".
-      # The sysroot is the firmware'"'"'s glibc version, so its own localedef
+      # The sysroot is the target'"'"'s glibc version, so its own localedef
       # writes the binary format the device'"'"'s setlocale() reads.
-      S='"$SYSROOT"'
+      S_LOCK='"$SYSROOT"'
+      if [ -n "$S_LOCK" ]; then
+        S="${S_LOCK/#\/opt\/mlp1-toolchain/${TOOLCHAIN_DIR:-/opt/mlp1-toolchain}}"
+      else
+        S="${SYSROOT:-$("$CC" -print-sysroot)}"
+      fi
+      [ -x "$S/usr/bin/localedef" ] || { echo "build-runtime: missing $S/usr/bin/localedef" >&2; exit 1; }
+      [ -d "$S/usr/share/i18n" ] || { echo "build-runtime: missing $S/usr/share/i18n" >&2; exit 1; }
       mkdir -p /work/out/jre-linked/'"$LOCALE_DIR"'
       I18NPATH="$S/usr/share/i18n" "$S/lib/ld-linux-aarch64.so.1" --library-path "$S/lib:$S/usr/lib" \
         "$S/usr/bin/localedef" --no-archive -i C -f UTF-8 /work/out/jre-linked/'"$LOCALE_DIR/$LOCALE_NAME"'
@@ -206,11 +213,14 @@ echo "build-runtime: runtime sha256  $TREE_SHA ($TREE_SIZE bytes, plus $CDS_SIZE
 if [ "$EXPECTED_JAR_SHA" = "PENDING-FIRST-VERIFIED-BUILD" ] || \
    [ "$EXPECTED_TREE_SHA" = "PENDING-FIRST-VERIFIED-BUILD" ]; then
   echo
-  echo "build-runtime: runtime.lock.json has no recorded hashes yet."
+  echo "build-runtime: $LOCK has no recorded hashes yet."
   echo "               Reproduce this build, confirm you get the same values, then"
-  echo "               put them in jar.sha256 and runtime.tree_sha256."
+  echo "               put them in $LOCK under jar.sha256 and runtime.tree_sha256."
   exit 0
 fi
+
+# Two builds can only be compared file by file, so list them.
+[ "$TREE_SHA" = "$EXPECTED_TREE_SHA" ] || python3 "$REPO_ROOT/scripts/tree-hash.py" list "$OUT_DIR/$JRE"
 
 [ "$JAR_SHA" = "$EXPECTED_JAR_SHA" ] && [ "$TREE_SHA" = "$EXPECTED_TREE_SHA" ] \
   || die "sha256 mismatch

@@ -112,6 +112,11 @@ def main() -> int:
              "actually be present; the source tree legitimately lacks the core "
              "until `make core` has run",
     )
+    parser.add_argument(
+        "--platform",
+        choices=("mlp1", "mlp1-xylem", "rgdsplus-xylem"),
+        help="if set, assert pak.json declares this exact platform and gating",
+    )
     args = parser.parse_args()
 
     content_model, scrape_model, minischema, schema, scrape_schema, art_model, art_schema = load_contract(
@@ -123,6 +128,19 @@ def main() -> int:
     if not manifest_path.is_file():
         raise SystemExit(f"no pak.json in {pak_dir}")
     manifest = json.loads(manifest_path.read_text())
+
+    if args.platform is not None:
+        if manifest.get("platform") != args.platform:
+            print(f"FAIL platform: expected {args.platform!r}, got {manifest.get('platform')!r}")
+            return 1
+        # Pak Rat refuses a content package without one, and with it the catalog.
+        if not manifest.get("min_leaf_version"):
+            print(f"FAIL min_leaf_version: {args.platform} pak.json must set min_leaf_version")
+            return 1
+        if args.platform.endswith("-xylem") and int(manifest["min_leaf_version"].split(".")[0]) < 1:
+            print("FAIL min_leaf_version: Xylem packages need Leaf 1.0.0 or later")
+            return 1
+        print(f"ok   platform: {args.platform}")
 
     ok, err = minischema.is_valid(manifest, schema)
     if not ok:

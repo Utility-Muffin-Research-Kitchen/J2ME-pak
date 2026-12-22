@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "note": "Everything needed to reproduce the jar and the Java runtime that ship beside the Xylem core (shared by mlp1-xylem and rgdsplus-xylem). `make runtime-xylem` refuses to package either one if its sha256 does not match once recorded. The jar comes from the same FreeJ2ME-Plus commit and core/leaf.patch as core/core.xylem.lock.json.",
+  "source_commit": "baca76a4dda6f30abac67fb4a3db009eed05f91c",
+  "container": {
+    "image": "ghcr.io/utility-muffin-research-kitchen/xylem-toolchain:latest",
+    "digest": "sha256:060271ce8aa5d90043ed1b753da5c76e459d2fbd28628a4bfa96e0ae7eff40e7",
+    "index_digest": "sha256:060271ce8aa5d90043ed1b753da5c76e459d2fbd28628a4bfa96e0ae7eff40e7",
+    "platform": "linux/arm64",
+    "note": "Same digest-pinned xylem-toolchain image as core/core.xylem.lock.json, run as linux/arm64 so the aarch64 JDKs execute natively (or under QEMU binfmt on x86_64 hosts). Because core/core.xylem.lock.json also runs as linux/arm64, both pull the same arm64 variant without colliding on Docker's classic image store."
+  },
+  "inputs": [
+    {
+      "name": "zulu-jdk8",
+      "role": "Compiles the jar. Upstream build.xml targets Java 1.5 against ${java.home}/lib/rt.jar, which only a JDK 8 has; upstream CI uses JDK 8 too.",
+      "version": "Zulu 8.96.0.205 (OpenJDK 8u504)",
+      "url": "https://cdn.azul.com/zulu/bin/zulu8.96.0.205-ca-jdk8.0.504-linux_aarch64.tar.gz",
+      "file": "zulu8.96.0.205-ca-jdk8.0.504-linux_aarch64.tar.gz",
+      "root": "zulu8.96.0.205-ca-jdk8.0.504-linux_aarch64",
+      "sha256": "c79f5fd740702a1336a9e6da2262be03e1a6e4255a94d198b66c49896be6b478",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "shipped": false
+    },
+    {
+      "name": "apache-ant",
+      "role": "Runs upstream build.xml (target jar-libretro).",
+      "version": "1.10.18",
+      "url": "https://archive.apache.org/dist/ant/binaries/apache-ant-1.10.18-bin.tar.gz",
+      "file": "apache-ant-1.10.18-bin.tar.gz",
+      "root": "apache-ant-1.10.18",
+      "sha256": "b45db2fdd76d639301550930d33dd7bc672c9d4fdea0fe8cfd2e6a3518388d59",
+      "sha512": "c510d744876d8da48dabc9495b023b6ec5284a0f18b40ee50d98ce099e791ca5c73e3cd4c80d3c90d3efc03f9620be43aad0a373ed47198284f7e3373e0db2c3",
+      "license": "Apache-2.0",
+      "shipped": false
+    },
+    {
+      "name": "temurin-jdk17",
+      "role": "Source of the shipped runtime: its jmods are linked by its own jlink.",
+      "version": "Eclipse Temurin 17.0.20.1+1 (OpenJDK 17.0.20.1+1), HotSpot, linux aarch64",
+      "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.20.1_1.tar.gz",
+      "file": "OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.20.1_1.tar.gz",
+      "root": "jdk-17.0.20.1+1",
+      "sha256": "457b57af8f9c93ec39080bb8c764f559dc8c89a6da1a39d718a400b7890d3e41",
+      "release_source": ".:git:79597447bd94",
+      "release_source_note": "The SOURCE line of the JDK's own release file. The build refuses a JDK whose release file says otherwise, which ties the shipped runtime to runtime_source below.",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "shipped": true
+    }
+  ],
+  "runtime_source": {
+    "name": "temurin-jdk17-sources",
+    "role": "GPL corresponding source for the shipped runtime. Not used by the build; make dist-source verifies it and publishes it beside the pak.",
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk-sources_17.0.20.1_1.tar.gz",
+    "file": "OpenJDK17U-jdk-sources_17.0.20.1_1.tar.gz",
+    "sha256": "21e2a065d244ab048e737f21af5d1fc74daaeb6707de36477ead8db1dca71214",
+    "size_bytes": 109272338,
+    "scm_ref": "jdk-17.0.20.1+1_adopt",
+    "source_commit": "https://github.com/adoptium/jdk17u/commit/79597447bd94ff9f8216e2e3a573d5261ee49f2e",
+    "build_scripts": "https://github.com/adoptium/temurin-build/commit/e6ba7dec3d07654074559310376a3ae89da5f4ac",
+    "note": "Adoptium publishes this tarball with the binaries it was built into. Its release metadata names the same jdk17u commit, scm ref and temurin-build commit as the aarch64 JDK above.",
+    "license": "GPL-2.0-only WITH Classpath-exception-2.0"
+  },
+  "jar": {
+    "ant_target": "jar-libretro",
+    "file_name": "freej2me_plus-lr.jar",
+    "sha256": "6d31905c610bc8f6c3aab0bacc615975f92745e63e65ea9fe0a8edeb17a34e49",
+    "size_bytes": 1248545,
+    "note": "Two clean builds in the pinned xylem-toolchain image gave this on 2026-12-19."
+  },
+  "locale": {
+    "name": "C.utf8",
+    "directory": "lib/locale",
+    "sysroot": "",
+    "command": "localedef --no-archive -i C -f UTF-8, the xylem-toolchain sysroot's own binary run through $SYSROOT/lib/ld-linux-aarch64.so.1, with I18NPATH at $SYSROOT/usr/share/i18n",
+    "glibc": "2.42 (Xylem)",
+    "license": "glibc locale data. Each source file says the Free Software Foundation claims no copyright interest in it; the character tables in i18n_ctype and the UTF-8 charmap are generated from the Unicode Character Database.",
+    "note": "Empty sysroot tells runtime/build-runtime.sh to use the container's exported SYSROOT (under TOOLCHAIN_DIR=/opt/xylem-toolchain) so the compiled C.utf8 binary matches Xylem's glibc 2.42."
+  },
+  "runtime": {
+    "modules": ["java.base", "java.desktop", "jdk.charsets"],
+    "jlink_options": ["--strip-java-debug-attributes", "--no-header-files", "--no-man-pages", "--compress=2"],
+    "cds": "lib/server/classes.jsa, dumped with -Xshare:dump -Xmx128M -Xms128M from jlink's default class list.",
+    "cds_file": "lib/server/classes.jsa",
+    "directory": "jre",
+    "tree_sha256": "9b32835bca97402228f64b9a2c8ea5873a89a7b9c389cb208ae773cd328e155a",
+    "size_bytes": 56457652,
+    "cds_size_bytes": 11665408,
+    "size_note": "Two clean builds in the pinned xylem-toolchain image gave this on 2026-12-19."
+  }
+}

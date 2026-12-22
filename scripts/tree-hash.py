@@ -3,6 +3,7 @@
 
     tree-hash.py hash <dir> [--exclude <rel>]...
                                      print the tree sha256 and total size
+    tree-hash.py list <dir>          print mode, size and sha256 of each file
     tree-hash.py flatten <src> <dst> copy <src> to <dst>, dereferencing links
 
 The hash feeds, for each regular file in byte order of its `/`-joined relative
@@ -11,7 +12,9 @@ path:
     rel_utf8 || 0x00 || mode as 4 octal digits || 0x00 || uint64_be(size) || bytes
 
 Mode is part of the hash because an unexecutable bin/java is a broken runtime
-with identical bytes. An excluded path must still exist; it is left out of the
+with identical bytes. It is 0755 for a file anyone may execute and 0644 for
+every other: jlink writes some files read-only, Docker on a Mac can lose that
+on the way out, and a FAT32 card keeps neither. An excluded path must still exist; it is left out of the
 hash because its bytes are not reproducible (the CDS archive), not because it
 is optional. Any symlink in a hashed tree is an error: the package
 has to survive FAT32 and a zip round trip, and neither keeps links.
@@ -56,7 +59,7 @@ def tree_hash(root: Path, exclude: set[str]) -> tuple[str, int]:
     for rel, path in files:
         if rel in exclude:
             continue
-        mode = stat.S_IMODE(path.stat().st_mode)
+        mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
         data = path.read_bytes()
         total += len(data)
         digest.update(rel.encode("utf-8") + b"\0")
@@ -87,6 +90,12 @@ def main() -> int:
             raise SystemExit(__doc__)
         sha, size = tree_hash(Path(sys.argv[2]), set(rest[1::2]))
         print(sha, size)
+        return 0
+    if len(sys.argv) == 3 and sys.argv[1] == "list":
+        for rel, path in tree_files(Path(sys.argv[2])):
+            data = path.read_bytes()
+            mode = stat.S_IMODE(path.stat().st_mode)
+            print(f"{mode:04o} {len(data)} {hashlib.sha256(data).hexdigest()} {rel}")
         return 0
     if len(sys.argv) == 4 and sys.argv[1] == "flatten":
         flatten(Path(sys.argv[2]), Path(sys.argv[3]))

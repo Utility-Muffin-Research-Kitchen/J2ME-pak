@@ -76,12 +76,20 @@ def main() -> int:
     repo_root = args.repo.resolve()
     core_lock_path = repo_root / "core" / "core.lock.json"
     runtime_lock_path = repo_root / "runtime" / "runtime.lock.json"
+    xylem_core_lock_path = repo_root / "core" / "core.xylem.lock.json"
+    xylem_runtime_lock_path = repo_root / "runtime" / "runtime.xylem.lock.json"
     core_lock = json.loads(core_lock_path.read_text(encoding="utf-8"))
     runtime_lock = json.loads(runtime_lock_path.read_text(encoding="utf-8"))
+    xylem_core_lock = json.loads(xylem_core_lock_path.read_text(encoding="utf-8"))
+    xylem_runtime_lock = json.loads(xylem_runtime_lock_path.read_text(encoding="utf-8"))
 
     commit = core_lock["source"]["commit"]
     if runtime_lock["source_commit"] != commit:
         raise SystemExit("core and runtime locks pin different FreeJ2ME-Plus commits")
+    if xylem_core_lock["source"]["commit"] != commit or xylem_runtime_lock["source_commit"] != commit:
+        raise SystemExit("Xylem locks pin a different FreeJ2ME-Plus commit")
+    if xylem_core_lock["patch"]["sha256"] != core_lock["patch"]["sha256"]:
+        raise SystemExit("Xylem core lock pins a different patch sha256")
     if not (args.source / ".git").exists():
         raise SystemExit(f"missing source checkout: {args.source}; run the build first")
     if git_head(args.source) != commit:
@@ -99,6 +107,8 @@ def main() -> int:
                 add_bytes(output, f"{root}/leaf/{patch_file}", patch)
                 add_bytes(output, f"{root}/leaf/core/core.lock.json", core_lock_path.read_bytes())
                 add_bytes(output, f"{root}/leaf/runtime/runtime.lock.json", runtime_lock_path.read_bytes())
+                add_bytes(output, f"{root}/leaf/core/core.xylem.lock.json", xylem_core_lock_path.read_bytes())
+                add_bytes(output, f"{root}/leaf/runtime/runtime.xylem.lock.json", xylem_runtime_lock_path.read_bytes())
                 for rel in BUILD_FILES:
                     path = repo_root / rel
                     mode = 0o755 if rel.endswith((".sh", ".py")) else 0o644
