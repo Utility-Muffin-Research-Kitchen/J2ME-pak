@@ -42,8 +42,8 @@ jobs:
           for plat, pkg in by_platform.items():
               assert pkg["version"] == version, f"{plat} version mismatch"
           assert by_platform["mlp1"]["min_leaf_version"] == floor
-          assert "min_leaf_version" not in by_platform["mlp1-xylem"]
-          assert "min_leaf_version" not in by_platform["rgdsplus-xylem"]
+          assert by_platform["mlp1-xylem"]["min_leaf_version"] == "1.0.0"
+          assert by_platform["rgdsplus-xylem"]["min_leaf_version"] == "1.0.0"
 
           for path, field_path in (
               ("core/core.xylem.lock.json", ("artifact", "sha256")),

@@ -43,8 +43,8 @@ jobs:
           packages = catalog["leaf"]["packages"]
           expected = [
               ("mlp1", "J2ME.mlp1.pak.zip", "build/package/J2ME.pak", ["make", "package-mlp1"], pak["min_leaf_version"]),
-              ("mlp1-xylem", "J2ME.mlp1-xylem.pak.zip", "build/mlp1-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=mlp1-xylem"], None),
-              ("rgdsplus-xylem", "J2ME.rgdsplus-xylem.pak.zip", "build/rgdsplus-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=rgdsplus-xylem"], None),
+              ("mlp1-xylem", "J2ME.mlp1-xylem.pak.zip", "build/mlp1-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=mlp1-xylem"], "1.0.0"),
+              ("rgdsplus-xylem", "J2ME.rgdsplus-xylem.pak.zip", "build/rgdsplus-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=rgdsplus-xylem"], "1.0.0"),
           ]
           assert len(packages) == len(expected), f"expected {len(expected)} packages, got {len(packages)}"
           for pkg, (plat, artifact, pkg_dir, cmd, min_leaf) in zip(packages, expected):
@@ -55,10 +55,7 @@ jobs:
               assert pkg["runtime_manifest_path"] == "pak.json", pkg
               assert pkg["package_dir"] == pkg_dir, pkg
               assert pkg["build_command"] == cmd, pkg
-              if min_leaf is None:
-                  assert "min_leaf_version" not in pkg, pkg
-              else:
-                  assert pkg.get("min_leaf_version") == min_leaf, pkg
+              assert pkg.get("min_leaf_version") == min_leaf, pkg
 
           core = json.load(open("core/core.lock.json", encoding="utf-8"))
           xylem_core = json.load(open("core/core.xylem.lock.json", encoding="utf-8"))

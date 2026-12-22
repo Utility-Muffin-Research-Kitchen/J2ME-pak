@@ -142,6 +142,11 @@ fonts, and on Linux Java resolves those through fontconfig. The MLP1 stock
 firmware ships `libfontconfig.so.1` and Noto Sans, including the SC and KR
 families, under `/secord/fonts`. That covers Japanese and Korean games too.
 
+Xylem installs DejaVu Sans only. Java then draws Latin, Greek and Cyrillic,
+and empty boxes for Chinese, Japanese and Korean. A font in the runtime's
+`lib/fonts/fallback` doesn't change that, nor does showing it to fontconfig
+(both tried with Droid Sans Fallback on 2026-12-22).
+
 This is a hard dependency. With no fontconfig and no fonts, the JVM fails
 before its handshake with `Fontconfig head is null` and keeps running, so the
 core would wait for it indefinitely. A device that lacks fontconfig needs a

@@ -133,11 +133,12 @@ def main() -> int:
         if manifest.get("platform") != args.platform:
             print(f"FAIL platform: expected {args.platform!r}, got {manifest.get('platform')!r}")
             return 1
-        if args.platform.endswith("-xylem") and "min_leaf_version" in manifest:
-            print("FAIL min_leaf_version: Xylem pak.json should not set min_leaf_version")
+        # Pak Rat refuses a content package without one, and with it the catalog.
+        if not manifest.get("min_leaf_version"):
+            print(f"FAIL min_leaf_version: {args.platform} pak.json must set min_leaf_version")
             return 1
-        if args.platform == "mlp1" and not manifest.get("min_leaf_version"):
-            print("FAIL min_leaf_version: mlp1 pak.json must set min_leaf_version")
+        if args.platform.endswith("-xylem") and int(manifest["min_leaf_version"].split(".")[0]) < 1:
+            print("FAIL min_leaf_version: Xylem packages need Leaf 1.0.0 or later")
             return 1
         print(f"ok   platform: {args.platform}")
 

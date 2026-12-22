@@ -25,6 +25,7 @@
       {
         "platform": "mlp1-xylem",
         "version": "0.1.1",
+        "min_leaf_version": "1.0.0",
         "artifact_name": "J2ME.mlp1-xylem.pak.zip",
         "install_name": "J2ME.pak",
         "runtime_manifest_path": "pak.json",
@@ -34,6 +35,7 @@
       {
         "platform": "rgdsplus-xylem",
         "version": "0.1.1",
+        "min_leaf_version": "1.0.0",
         "artifact_name": "J2ME.rgdsplus-xylem.pak.zip",
         "install_name": "J2ME.pak",
         "runtime_manifest_path": "pak.json",

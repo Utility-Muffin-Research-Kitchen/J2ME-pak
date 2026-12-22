@@ -153,7 +153,10 @@ why.
 - A Miniloong Pocket 1 on Leaf 0.13.0 or later (`mlp1`), or a Miniloong Pocket
   1 (`mlp1-xylem`) or RG DS Plus (`rgdsplus-xylem`) on Leaf 1.0 for Xylem.
 - System fontconfig and fonts. Java draws game text through fontconfig and the
-  system fonts; the pak doesn't bundle a font.
+  system fonts; the pak doesn't bundle a font. Xylem has one font, with Latin,
+  Greek and Cyrillic letters, so a game that draws Chinese, Japanese or Korean
+  text with the phone's own font shows empty boxes there. Games that bring
+  their own lettering are fine, and so is stock firmware.
 
 ## Reproducing the build
 
