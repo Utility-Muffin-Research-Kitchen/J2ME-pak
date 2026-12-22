@@ -12,7 +12,9 @@ path:
     rel_utf8 || 0x00 || mode as 4 octal digits || 0x00 || uint64_be(size) || bytes
 
 Mode is part of the hash because an unexecutable bin/java is a broken runtime
-with identical bytes. An excluded path must still exist; it is left out of the
+with identical bytes. It is 0755 for a file anyone may execute and 0644 for
+every other: jlink writes some files read-only, Docker on a Mac can lose that
+on the way out, and a FAT32 card keeps neither. An excluded path must still exist; it is left out of the
 hash because its bytes are not reproducible (the CDS archive), not because it
 is optional. Any symlink in a hashed tree is an error: the package
 has to survive FAT32 and a zip round trip, and neither keeps links.
@@ -57,7 +59,7 @@ def tree_hash(root: Path, exclude: set[str]) -> tuple[str, int]:
     for rel, path in files:
         if rel in exclude:
             continue
-        mode = stat.S_IMODE(path.stat().st_mode)
+        mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
         data = path.read_bytes()
         total += len(data)
         digest.update(rel.encode("utf-8") + b"\0")
