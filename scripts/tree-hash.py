@@ -3,6 +3,7 @@
 
     tree-hash.py hash <dir> [--exclude <rel>]...
                                      print the tree sha256 and total size
+    tree-hash.py list <dir>          print mode, size and sha256 of each file
     tree-hash.py flatten <src> <dst> copy <src> to <dst>, dereferencing links
 
 The hash feeds, for each regular file in byte order of its `/`-joined relative
@@ -87,6 +88,12 @@ def main() -> int:
             raise SystemExit(__doc__)
         sha, size = tree_hash(Path(sys.argv[2]), set(rest[1::2]))
         print(sha, size)
+        return 0
+    if len(sys.argv) == 3 and sys.argv[1] == "list":
+        for rel, path in tree_files(Path(sys.argv[2])):
+            data = path.read_bytes()
+            mode = stat.S_IMODE(path.stat().st_mode)
+            print(f"{mode:04o} {len(data)} {hashlib.sha256(data).hexdigest()} {rel}")
         return 0
     if len(sys.argv) == 4 and sys.argv[1] == "flatten":
         flatten(Path(sys.argv[2]), Path(sys.argv[3]))

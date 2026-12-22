@@ -219,6 +219,9 @@ if [ "$EXPECTED_JAR_SHA" = "PENDING-FIRST-VERIFIED-BUILD" ] || \
   exit 0
 fi
 
+# Two builds can only be compared file by file, so list them.
+[ "$TREE_SHA" = "$EXPECTED_TREE_SHA" ] || python3 "$REPO_ROOT/scripts/tree-hash.py" list "$OUT_DIR/$JRE"
+
 [ "$JAR_SHA" = "$EXPECTED_JAR_SHA" ] && [ "$TREE_SHA" = "$EXPECTED_TREE_SHA" ] \
   || die "sha256 mismatch
   built:  jar $JAR_SHA, runtime $TREE_SHA
