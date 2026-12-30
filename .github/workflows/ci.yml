@@ -42,7 +42,6 @@ jobs:
           catalog = json.load(open("pakrat.json", encoding="utf-8"))
           packages = catalog["leaf"]["packages"]
           expected = [
-              ("mlp1", "J2ME.mlp1.pak.zip", "build/package/J2ME.pak", ["make", "package-mlp1"], pak["min_leaf_version"]),
               ("mlp1-xylem", "J2ME.mlp1-xylem.pak.zip", "build/mlp1-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=mlp1-xylem"], "1.0.0"),
               ("rgdsplus-xylem", "J2ME.rgdsplus-xylem.pak.zip", "build/rgdsplus-xylem/package/J2ME.pak", ["make", "package-platform", "PLATFORM=rgdsplus-xylem"], "1.0.0"),
           ]
@@ -100,12 +99,6 @@ jobs:
         with:
           platforms: arm64
 
-      - name: Build the pinned core
-        run: make core
-
-      - name: Build the pinned jar and runtime
-        run: make runtime
-
       - name: Build the pinned Xylem core
         run: make core-xylem
 
@@ -129,24 +122,18 @@ jobs:
         run: |
           python3 scripts/validate-pak.py \
             --contract "$PWD/.contract" \
-            --pak build/package/J2ME.pak --packaged --platform mlp1
-          python3 scripts/validate-pak.py \
-            --contract "$PWD/.contract" \
             --pak build/mlp1-xylem/package/J2ME.pak --packaged --platform mlp1-xylem
           python3 scripts/validate-pak.py \
             --contract "$PWD/.contract" \
             --pak build/rgdsplus-xylem/package/J2ME.pak --packaged --platform rgdsplus-xylem
 
       - name: Run the packaged cores off-device
-        run: |
-          make smoke
-          make smoke-xylem
+        run: make smoke-xylem
 
       - uses: actions/upload-artifact@v4
         with:
           name: J2ME-pak
           path: |
-            build/dist/J2ME.mlp1.pak.zip
             dist/J2ME.mlp1-xylem.pak.zip
             dist/J2ME.rgdsplus-xylem.pak.zip
             build/dist/freej2me-plus-corresponding-source.tar.gz

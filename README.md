@@ -22,7 +22,7 @@ git clone https://github.com/Utility-Muffin-Research-Kitchen/J2ME-pak
 cd J2ME-pak
 make validate       # fast: check the manifest against the contract
 make dist-pakrat    # build the core, jar and runtime, package, hash
-make smoke          # run the packaged core in an arm64 container
+make smoke-xylem    # run the packaged core in an arm64 container
 ```
 
 ## Putting games in it
@@ -150,13 +150,14 @@ why.
 
 ## Requirements
 
-- A Miniloong Pocket 1 on Leaf 0.13.0 or later (`mlp1`), or a Miniloong Pocket
-  1 (`mlp1-xylem`) or RG DS Plus (`rgdsplus-xylem`) on Leaf 1.0 for Xylem.
+- A Miniloong Pocket 1 (`mlp1-xylem`) or an RG DS Plus (`rgdsplus-xylem`) on Leaf
+  1.0. Leaf 0.14 gets no more updates; the last version for it is
+  [0.1.1](https://github.com/Utility-Muffin-Research-Kitchen/J2ME-pak/releases/tag/v0.1.1).
 - System fontconfig and fonts. Java draws game text through fontconfig and the
   system fonts; the pak doesn't bundle a font. Xylem has one font, with Latin,
   Greek and Cyrillic letters, so a game that draws Chinese, Japanese or Korean
   text with the phone's own font shows empty boxes there. Games that bring
-  their own lettering are fine, and so is stock firmware.
+  their own lettering are fine.
 
 ## Reproducing the build
 
@@ -173,7 +174,7 @@ match its lock once recorded.
 | `make runtime` / `make runtime-xylem` | build the jar and trimmed runtime for `mlp1` or Xylem |
 | `make package-platform PLATFORM=...` | stage `mlp1`, `mlp1-xylem`, or `rgdsplus-xylem` |
 | `make package-mlp1` | assemble `build/package/J2ME.pak` |
-| `make dist-pakrat` | zip all three platforms (`build/dist/` and `dist/`) and print SHA-256 sums |
+| `make dist-pakrat` | zip the two packages of a release in `dist/` and print SHA-256 sums; the stock `mlp1` package is no longer released |
 | `make dist-source` | GPL corresponding source for the core, the jar and the runtime |
 | `make validate` | check `pak/pak.json` against the public content-pak contract |
 | `make smoke` / `make smoke-xylem` | load the packaged `mlp1` or Xylem core in an arm64 container |
