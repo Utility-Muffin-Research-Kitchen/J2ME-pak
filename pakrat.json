@@ -14,7 +14,7 @@
     "packages": [
       {
         "platform": "mlp1",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "min_leaf_version": "0.13.0",
         "artifact_name": "J2ME.mlp1.pak.zip",
         "install_name": "J2ME.pak",
@@ -24,7 +24,7 @@
       },
       {
         "platform": "mlp1-xylem",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "min_leaf_version": "1.0.0",
         "artifact_name": "J2ME.mlp1-xylem.pak.zip",
         "install_name": "J2ME.pak",
@@ -34,7 +34,7 @@
       },
       {
         "platform": "rgdsplus-xylem",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "min_leaf_version": "1.0.0",
         "artifact_name": "J2ME.rgdsplus-xylem.pak.zip",
         "install_name": "J2ME.pak",
