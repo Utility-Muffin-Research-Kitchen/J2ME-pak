@@ -11,7 +11,7 @@
 #   make runtime-xylem    build the pinned jar and trimmed Java runtime (Xylem)
 #   make package-platform PLATFORM=mlp1|mlp1-xylem|rgdsplus-xylem
 #   make package-mlp1     assemble build/package/J2ME.pak
-#   make dist-pakrat      zip all platforms and print SHA-256 sums
+#   make dist-pakrat      zip the two packages of a release and print SHA-256 sums
 #   make dist-source      GPL corresponding source for the core, the jar and the runtime
 #   make validate         check pak.json against the content-pak contract
 #   make smoke            run the packaged mlp1 core in an arm64 container (no device)
@@ -27,7 +27,6 @@ BUILD ?= $(REPO_ROOT)/build
 PACKAGE := $(BUILD)/package/J2ME.pak
 DIST := $(BUILD)/dist
 ROOT_DIST := $(REPO_ROOT)/dist
-ARTIFACT := $(DIST)/J2ME.mlp1.pak.zip
 XYLEM_IMAGE ?= ghcr.io/utility-muffin-research-kitchen/xylem-toolchain@sha256:060271ce8aa5d90043ed1b753da5c76e459d2fbd28628a4bfa96e0ae7eff40e7
 XYLEM_BUILD := $(BUILD)/xylem
 # Pak Rat refuses a content package without a floor, and with it the catalog.
@@ -147,18 +146,15 @@ package-mlp1-xylem: core-xylem runtime-xylem
 package-rgdsplus-xylem: core-xylem runtime-xylem
 	$(call stage-xylem-package,rgdsplus-xylem)
 
-dist-pakrat: package-mlp1 package-mlp1-xylem package-rgdsplus-xylem
-	@mkdir -p "$(DIST)" "$(ROOT_DIST)"
-	@rm -f "$(ARTIFACT)" "$(ROOT_DIST)/J2ME.mlp1.pak.zip" "$(ROOT_DIST)/J2ME.mlp1-xylem.pak.zip" "$(ROOT_DIST)/J2ME.rgdsplus-xylem.pak.zip"
-	@cd "$(BUILD)/package" && zip -q -r -X "$(ARTIFACT)" "J2ME.pak"
-	@cp "$(ARTIFACT)" "$(ROOT_DIST)/J2ME.mlp1.pak.zip"
+# What a release publishes. The stock package is no longer released.
+dist-pakrat: package-mlp1-xylem package-rgdsplus-xylem
+	@mkdir -p "$(ROOT_DIST)"
+	@rm -f "$(ROOT_DIST)/J2ME.mlp1-xylem.pak.zip" "$(ROOT_DIST)/J2ME.rgdsplus-xylem.pak.zip"
 	@cd "$(BUILD)/mlp1-xylem/package" && zip -q -r -X "$(ROOT_DIST)/J2ME.mlp1-xylem.pak.zip" "J2ME.pak"
 	@cd "$(BUILD)/rgdsplus-xylem/package" && zip -q -r -X "$(ROOT_DIST)/J2ME.rgdsplus-xylem.pak.zip" "J2ME.pak"
 	@python3 -c 'import hashlib, sys; [print("sha256", hashlib.sha256(open(p, "rb").read()).hexdigest(), p) for p in sys.argv[1:]]' \
-		"$(ARTIFACT)" \
 		"$(ROOT_DIST)/J2ME.mlp1-xylem.pak.zip" \
 		"$(ROOT_DIST)/J2ME.rgdsplus-xylem.pak.zip"
-	@echo "wrote $(ARTIFACT)"
 	@echo "wrote $(ROOT_DIST)/J2ME.mlp1-xylem.pak.zip"
 	@echo "wrote $(ROOT_DIST)/J2ME.rgdsplus-xylem.pak.zip"
 

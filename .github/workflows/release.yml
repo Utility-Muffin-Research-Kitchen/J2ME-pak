@@ -33,15 +33,13 @@ jobs:
 
           pak = json.load(open("pak/pak.json", encoding="utf-8"))
           version = pak["pak_version"]
-          floor = pak["min_leaf_version"]
           assert os.environ["GITHUB_REF_NAME"] == f"v{version}"
 
           packages = json.load(open("pakrat.json", encoding="utf-8"))["leaf"]["packages"]
           by_platform = {p["platform"]: p for p in packages}
-          assert set(by_platform) == {"mlp1", "mlp1-xylem", "rgdsplus-xylem"}
+          assert set(by_platform) == {"mlp1-xylem", "rgdsplus-xylem"}
           for plat, pkg in by_platform.items():
               assert pkg["version"] == version, f"{plat} version mismatch"
-          assert by_platform["mlp1"]["min_leaf_version"] == floor
           assert by_platform["mlp1-xylem"]["min_leaf_version"] == "1.0.0"
           assert by_platform["rgdsplus-xylem"]["min_leaf_version"] == "1.0.0"
 
@@ -63,8 +61,6 @@ jobs:
 
       - name: Build, package and source
         run: |
-          make core
-          make runtime
           make core-xylem
           make runtime-xylem
           make dist-pakrat
@@ -81,34 +77,26 @@ jobs:
         run: |
           python3 scripts/validate-pak.py \
             --contract "$PWD/.contract" \
-            --pak build/package/J2ME.pak --packaged --platform mlp1
-          python3 scripts/validate-pak.py \
-            --contract "$PWD/.contract" \
             --pak build/mlp1-xylem/package/J2ME.pak --packaged --platform mlp1-xylem
           python3 scripts/validate-pak.py \
             --contract "$PWD/.contract" \
             --pak build/rgdsplus-xylem/package/J2ME.pak --packaged --platform rgdsplus-xylem
 
       - name: Run the packaged cores off-device
-        run: |
-          make smoke
-          make smoke-xylem
+        run: make smoke-xylem
 
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           commit="$(python3 -c 'import json; print(json.load(open("core/core.lock.json"))["source"]["commit"])')"
-          floor="$(python3 -c 'import json; print(json.load(open("pak/pak.json"))["min_leaf_version"])')"
           cp dist/J2ME.mlp1-xylem.pak.zip dist/J2ME.rgdsplus-xylem.pak.zip build/dist/
           cd build/dist
           runtime_source="$(ls OpenJDK17U-jdk-sources_*.tar.gz)"
-          sha256sum J2ME.mlp1.pak.zip J2ME.mlp1-xylem.pak.zip J2ME.rgdsplus-xylem.pak.zip \
+          sha256sum J2ME.mlp1-xylem.pak.zip J2ME.rgdsplus-xylem.pak.zip \
             freej2me-plus-corresponding-source.tar.gz "$runtime_source" >SHA256SUMS
           {
-            echo "J2ME ${GITHUB_REF_NAME#v} for Leaf (MLP1 on stock firmware, and MLP1 and RG DS Plus on Leaf 1.0 for Xylem). Installing it adds a J2ME system; put your .jar and .kjx games in Roms/J2ME."
-            echo
-            echo "Stock MLP1 needs Leaf $floor or later."
+            echo "J2ME ${GITHUB_REF_NAME#v} for Leaf 1.0, on the Miniloong Pocket 1 and the Anbernic RG DS Plus. Installing it adds a J2ME system; put your .jar and .kjx games in Roms/J2ME."
             echo
             echo "Built from FreeJ2ME-Plus ${commit:0:7} with core/leaf.patch, and a trimmed Eclipse Temurin 17 runtime."
             echo "freej2me-plus-corresponding-source.tar.gz and $runtime_source are the corresponding source for every binary in the pak."
@@ -120,7 +108,7 @@ jobs:
             echo '```'
           } >release-notes.md
           gh release create "$GITHUB_REF_NAME" \
-            J2ME.mlp1.pak.zip J2ME.mlp1-xylem.pak.zip J2ME.rgdsplus-xylem.pak.zip \
+            J2ME.mlp1-xylem.pak.zip J2ME.rgdsplus-xylem.pak.zip \
             freej2me-plus-corresponding-source.tar.gz "$runtime_source" SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
